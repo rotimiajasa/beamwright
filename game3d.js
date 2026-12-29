@@ -107,7 +107,7 @@ function mount(el,L,opt){
   scene.background=new T.Color(0x060a14);scene.fog=new T.Fog(0x060a14,n*2.6+4,n*5+9);scene.environment=R.env;scene.environmentIntensity=.42;
   const X=i=>i%n-n/2+.5,Z=i=>((i/n)|0)-n/2+.5;
   const key=new T.SpotLight(th.key,n*n*5+60,0,.7,.9,1.7);key.position.set(-n*.75,n*1.25+2,-n*.55);key.target.position.set(0,0,0);
-  key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.radius=5;key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.camera.near=1;key.shadow.camera.far=n*4+6;
+  key.castShadow=true;key.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches?1024:2048);key.shadow.radius=5;key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.camera.near=1;key.shadow.camera.far=n*4+6;
   const moon=new T.DirectionalLight(0x7fa6ff,.55);moon.position.set(4,6,5);scene.add(key,key.target,moon);
   const pool=[];for(let i=0;i<6;i++){const l=new T.PointLight(0xffffff,0,3.4,1.8);scene.add(l);pool.push(l);}
 
@@ -250,7 +250,7 @@ function mount(el,L,opt){
   function fit(){
     const cam=R.camera;cam.aspect=c.w/c.h;cam.updateProjectionMatrix();tgt.set(0,0,0);
     if(opt.cine){const wide=cam.aspect>1.3;dist=wide?n*2.15:n*2.5/Math.min(1,cam.aspect);tgt.set(wide?-n*.5:0,0,wide?.1:.2);aim(0);return;}
-    const e=n/2+.24,v=new T.Vector3();dist=n*1.4;
+    const small=c.w<560;tilt=small?.2:.56;const e=n/2+(small?.16:.24),v=new T.Vector3();dist=n*1.4;
     for(let k=0;k<200;k++){aim(0);let mx=0,lo=9,hi=-9;for(const a of[-e,e])for(const b of[-e,e]){v.set(a,.1,b).project(cam);mx=Math.max(mx,Math.abs(v.x));lo=Math.min(lo,v.y);hi=Math.max(hi,v.y);}
       const mid=(lo+hi)/2;tgt.z-=mid*n*.3;if(mx<.985&&hi-lo<1.97&&Math.abs(mid)<.01)break;if(mx>=.985||hi-lo>=1.97)dist+=n*.02;}
     aim(0);if(opt.onFit)opt.onFit(c);

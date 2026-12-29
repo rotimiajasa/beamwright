@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080c17">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Beamwright">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-192.png">
 <title>Beamwright</title>
 <meta name="claude:search" content="Beamwright is a light-bending puzzle game. You place and turn mirrors on a grid so amber and cyan beams reach every lantern, through 60 stages, a daily puzzle, a pass-and-play party mode and a level workshop with shareable codes. It is drawn in 3D as a lamplit chart table with brass lamps, glass lanterns, real mirrors and glowing beams. Similar to laser and mirror logic puzzles.">
 <style>
@@ -19,6 +25,8 @@ body{background:var(--sea);color:var(--paper);font:400 17px/1.5 var(--body);padd
 h1,h2,h3{font-family:var(--display);font-weight:400;line-height:1.05;margin:0;text-wrap:balance;letter-spacing:.01em}
 p{margin:0}
 button,input,select{font:inherit;color:inherit}
+button,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.board,.btn,.stage{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .btn{background:var(--brass);color:#23160a;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 18px rgba(0,0,0,.45);border:0;border-radius:12px;padding:12px 20px;font-weight:700;cursor:pointer;min-height:48px}
 .btn.ghost{background:transparent;color:var(--paper);box-shadow:inset 0 0 0 1.5px var(--rock)}
 .btn:hover{filter:brightness(1.08)}
@@ -169,7 +177,24 @@ input[type=text],input[type=number],select{background:var(--deep);border:2px sol
 .win{width:min(100%,680px);margin:16px auto 0;background:var(--slate);border-radius:16px;padding:18px;display:grid;gap:10px}
 .win h3{font-size:28px;color:var(--amber)} .stars{font-size:28px;letter-spacing:4px;color:var(--amber)}
 .coderow input{flex:1;min-width:0;font-weight:700;letter-spacing:1px}
-@media (max-width:640px){.boardwrap{width:auto;margin:0 -12px}}
+@media (max-width:640px){
+  .boardwrap{width:auto;margin:0 -14px}.boardwrap .board.is3d{aspect-ratio:1/1.02}
+  .playhead h2{font-size:23px}.playhead p{margin-top:2px;font-size:15px;min-height:0}
+  .hud{margin:6px 0 10px;gap:8px;justify-content:space-between;font-size:15px}
+  #say{margin-top:8px;font-size:15px}.actions{margin-top:4px}.actions .btn{flex:1;padding:12px 8px}
+}
+/* Phone on its side: board fills the height, controls sit beside it */
+@media (orientation:landscape) and (max-height:500px){
+  body{padding-bottom:12px}
+  body.playing .top{padding:0;position:fixed;right:16px;bottom:4px;left:calc(100vh + 20px);left:calc(100dvh + 20px)}body.playing .top .brand{font-size:19px;min-height:44px}
+  body.playing:has(#win:not([hidden])) .top,#v-play .key{display:none}
+  #v-play:not([hidden]){display:grid;grid-template-columns:calc(100vh - 16px) 1fr;grid-template-columns:calc(100dvh - 16px) 1fr;grid-template-rows:auto auto auto auto auto 1fr;column-gap:20px;padding-top:8px;align-items:start}
+  #v-play>*{grid-column:2;width:auto;margin-left:0;margin-right:0}
+  #v-play .boardwrap{grid-column:1;grid-row:1/7;min-width:0;width:100%;margin:0;position:sticky;top:8px}
+  .boardwrap .board.is3d{aspect-ratio:1}
+  .playhead h2{font-size:22px}.hud{flex-direction:column;gap:0;margin:6px 0}
+  #v-workshop .boardwrap{width:calc(100vh - 16px);min-width:0;margin:0 auto}
+}
 .key{width:min(100%,680px);margin:14px auto 0;font-size:15px;color:var(--mute)}
 </style>
 <section id="v-play" hidden>
@@ -480,7 +505,7 @@ function mountDemo(){const d=generate(38,77),m={};d.sol.forEach(([i,t])=>m[i]=t)
 const VIEWS=['home','journey','play','party','workshop'];
 let view='home',G=null,timer=null;
 function show(v){
-  view=v;for(const k of VIEWS)$('v-'+k).hidden=k!==v;
+  view=v;document.body.classList.toggle('playing',v==='play');for(const k of VIEWS)$('v-'+k).hidden=k!==v;
   if(v!=='play'){clearInterval(timer);timer=null;}
   if(v==='home'){renderHome();mountDemo();}
   if(v==='journey')renderJourney();
@@ -532,7 +557,9 @@ function startLevel(level,label,ctx,code,keepMir){
 function playTier(t){startLevel(generate(t,jSeed(t)),'Stage '+t+' · '+WORLDS[Math.ceil(t/10)-1][0],{type:'journey',tier:t},seedCode(t,jSeed(t)));}
 function playDaily(){const k=dateKey();startLevel(generate(dailyTier(k),+k),'Today\'s beam',{type:'daily',key:k},'D'+k);}
 function playFresh(t){const seed=Math.floor(Math.random()*2e9);startLevel(generate(t,seed),'Fresh puzzle',{type:'fresh',tier:t},seedCode(t,seed));}
+const buzz=p=>{if(S.sound&&navigator.vibrate)try{navigator.vibrate(p);}catch(e){}};
 function press(i){
+  buzz(8);
   if(!G||G.done)return;
   if(G.level.cells[i]!=='.'){say('That square is taken. Mirrors go on empty squares.');return;}
   if(G.locked[i]){say('That gold mirror came from a hint. It stays.');return;}
@@ -557,7 +584,7 @@ function hint(){
 }
 function win(){
   G.done=true;G.el=(Date.now()-G.t0)/1000;$('hTime').textContent=fmt(G.el);
-  const stars=G.hints===0?3:G.hints===1?2:1,c=G.ctx;chord();
+  const stars=G.hints===0?3:G.hints===1?2:1,c=G.ctx;chord();buzz([30,50,30,50,90]);
   $('wStars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);$('wStars').setAttribute('aria-label',stars+' of 3 stars');
   let text='Solved in '+fmt(G.el)+(G.hints?' with '+G.hints+' hint'+(G.hints>1?'s':''):' with no hints')+'.',next='Next';
   $('wTitle').textContent='Every lantern lit';
