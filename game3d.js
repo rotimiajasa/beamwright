@@ -259,5 +259,5 @@ function mount(el,L,opt){
   const ro=new ResizeObserver(()=>c.size());ro.observe(el);c.size(true);
   return c;
 }
-window.Table3D={mount,THEMES};
+window.Table3D={mount,THEMES,ok:()=>!!init()};
 })();

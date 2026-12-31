@@ -499,7 +499,7 @@ function mount(el,L,onPress,opt){
   svg.setAttribute('viewBox','0 0 '+L.n+' '+L.n);svg.setAttribute('aria-hidden','true');el.insertBefore(svg,el.firstChild);
   return {draw(mir,locked){const tr=trace(L.n,L.cells,mir);svg.innerHTML=svgFor(L,mir,locked||{},tr);label(mir,tr);return tr;}};
 }
-function mountDemo(){const d=generate(38,77),m={};d.sol.forEach(([i,t])=>m[i]=t);mount($('demo'),d,null,{cine:true,theme:0}).draw(m,{});}
+function mountDemo(){if(!window.Table3D||!Table3D.ok()){const e=$('demo');e.textContent='';e.style.background='url(img/journey.jpg) center/cover';return;}const d=generate(38,77),m={};d.sol.forEach(([i,t])=>m[i]=t);mount($('demo'),d,null,{cine:true,theme:0}).draw(m,{});}
 
 // ---------- views
 const VIEWS=['home','journey','play','party','workshop'];
