@@ -162,7 +162,10 @@ function mount(el,L,opt){
     g.add(mesh(geo('cr'+ch,()=>new T.TorusGeometry(.15*r,.018,10,sides).rotateX(Math.PI/2).rotateY(sides===4?tw:0)),M.brass,[0,.455,0]));
     for(let k=0;k<4;k++){const a=k*Math.PI/2+(ch==='c'?Math.PI/4:ch==='w'?0:Math.PI/4);g.add(mesh(geo('ps',()=>new T.CylinderGeometry(.011,.011,.36,8)),M.brass,[Math.sin(a)*.18*r,.28,Math.cos(a)*.18*r]));}
     const h=mesh(geo('hd',()=>new T.TorusGeometry(.11,.012,8,28,Math.PI)),M.brass,[0,.46,0]);g.add(h);
-    return {g,plates,bm,col,bulb};
+    // Soft halo for quality steps that run without bloom
+    const halo=new T.Sprite(keep(new T.SpriteMaterial({map:R.spot,color:col.clone().multiplyScalar(1.5),transparent:true,blending:T.AdditiveBlending,depthWrite:false,depthTest:false,fog:false})));
+    halo.position.y=.32;halo.scale.setScalar(1.25);halo.visible=false;halo.renderOrder=5;g.add(halo);
+    return {g,plates,bm,col,bulb,halo};
   }
   function pane(kind){
     const g=new T.Group(),m=kind==='s'?M.split:kind==='lock'?M.gold:M.mirror;
@@ -231,6 +234,7 @@ function mount(el,L,opt){
         lans.forEach((l,i)=>{if(l.on)l.bm.emissiveIntensity=3.2*(1+.08*Math.sin(t*8+i*3)+flash*.3);});
         dust.rotation.y=t*.012;dust.position.y=Math.sin(t*.25)*.12;flash=Math.max(0,flash-dt*.9);
       }
+      lans.forEach(l=>{l.halo.visible=l.on&&!R.bloom.enabled;});
       R.bloom.strength=.4+flash*.16;
       if(opt.cine&&!calm)aim(Math.sin(t*.16)*.16);
       if(c.dirty)c.dirty=calm&&moving;
