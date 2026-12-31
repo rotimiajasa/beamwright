@@ -23,19 +23,13 @@ function vn(x,y,px,py){ // value noise that repeats every px,py
   return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
 }
 function fbm(x,y,px,py,o){let s=0,a=.5,t=0;for(let i=0;i<o;i++){s+=a*vn(x,y,px,py);t+=a;x*=2;y*=2;px*=2;py*=2;a*=.5;}return s/t;}
-function makeTex(size,height,colour,strength){
-  const h=new Float32Array(size*size);for(let y=0;y<size;y++)for(let x=0;x<size;x++)h[y*size+x]=height(x/size,y/size);
-  const mk=()=>{const c=document.createElement('canvas');c.width=c.height=size;return c;};
-  const cc=mk(),nc=mk(),cx=cc.getContext('2d'),nx=nc.getContext('2d'),ci=cx.createImageData(size,size),ni=nx.createImageData(size,size);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const i=y*size+x,k=i*4,v=h[i],c=colour(v,x/size,y/size);
-    ci.data[k]=c[0];ci.data[k+1]=c[1];ci.data[k+2]=c[2];ci.data[k+3]=255;
-    const dx=(h[y*size+(x+1)%size]-v)*strength,dy=(h[((y+1)%size)*size+x]-v)*strength,l=1/Math.hypot(dx,dy,1);
-    ni.data[k]=(-dx*l*.5+.5)*255;ni.data[k+1]=(dy*l*.5+.5)*255;ni.data[k+2]=(l*.5+.5)*255;ni.data[k+3]=255;
-  }
-  cx.putImageData(ci,0,0);nx.putImageData(ni,0,0);
-  const w=c=>{const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t;};
-  const map=w(cc),normal=w(nc);map.colorSpace=T.SRGBColorSpace;return {map,normal};
+// Stone and wood are ready-made images in tex/, so start-up does no heavy work
+const TEX={};let loading=null;
+function load(){
+  return loading||(loading=Promise.all(['stone','wood'].map(async n=>{const o={};
+    await Promise.all(['map','normal'].map(async k=>{const im=new Image();im.src='tex/'+n+'-'+k+'.webp';await im.decode();
+      const t=new T.Texture(im);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;if(k==='map')t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;o[k]=t;}));
+    TEX[n]=o;})).then(()=>{api.ready=!!init();return api.ready;}));
 }
 function gradTex(fn,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),d=x.createImageData(w,h);
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){const v=Math.max(0,Math.min(1,fn((i+.5)/w,(j+.5)/h)))*255,k=(j*w+i)*4;d.data[k]=d.data[k+1]=d.data[k+2]=v;d.data[k+3]=255;}
@@ -54,10 +48,7 @@ function init(){
   card(0xffc98a,[-6,4,-3],3.2,4.5,9);card(0x9fc4ff,[3,7,3],5,3,4);card(0xbdd4ff,[7,2.5,-2],1.2,5,6);card(0xffb070,[0,2,8],6,1.2,3);card(0x35507e,[0,1.5,-9],12,3,1.6);
   card(0x9db4d6,[0,-5,0],14,14,.9);
   const pm=new T.PMREMGenerator(gl),env=pm.fromScene(room,.02).texture;
-  const stone=makeTex(512,(u,v)=>{const f=fbm(u*6,v*6,6,6,6),k=Math.abs(fbm(u*4+9,v*4,4,4,5)-.5);return f*.8+(k<.018?-.16*(1-k/.018):0);},
-    v=>{const g=95+v*165;return [g,g,g*1.02];},9);
-  const wood=makeTex(1024,(u,v)=>{const w=fbm(u*3,v*2,3,2,4),r=Math.sin((v*26+w*9)*2.2)*.5+.5;return r*.35+fbm(u*8,v*160,8,160,3)*.65;},
-    (h,u,v)=>{const t=Math.max(0,Math.min(1,h*1.25-.12));return [70+t*150,42+t*108,24+t*76];},3.2);
+  const stone=TEX.stone,wood=TEX.wood;
   const M={
     brass:new T.MeshStandardMaterial({color:0xd9a441,metalness:1,roughness:.24}),
     brassDark:new T.MeshStandardMaterial({color:0x8a6228,metalness:1,roughness:.42}),
@@ -80,34 +71,43 @@ function init(){
   const rt=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4});
   const comp=new T.EffectComposer(gl,rt),rp=new T.RenderPass(new T.Scene(),camera),bloom=new T.UnrealBloomPass(new T.Vector2(4,4),.5,.55,1);
   comp.addPass(rp);comp.addPass(bloom);comp.addPass(new T.OutputPass());
-  R={gl,env,stone,wood,M,strip,dash,spot,rocks,camera,comp,rp,bloom,cur:null,level:0};
+  R={gl,env,stone,wood,M,strip,dash,spot,rocks,camera,comp,rp,bloom,cur:null,level:startLevel(gl)};
   gl.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();});
   gl.domElement.addEventListener('webglcontextrestored',()=>{if(R.cur){R.cur.dirty=true;R.gl.shadowMap.needsUpdate=true;}});
   requestAnimationFrame(loop);
   return R;
 }
-const still=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Quality steps: 0 full, 1 lighter, 2 no bloom and 30 frames a second, 3 redraws only when something changes
+const DPR=[2,1.5,1.25,1.1];
+function startLevel(gl){
+  if(window.BEAM_HQ)return 0;let g='';try{const c=gl.getContext(),e=c.getExtension('WEBGL_debug_renderer_info');g=String(c.getParameter(e?e.UNMASKED_RENDERER_WEBGL:c.RENDERER));}catch(e){}
+  if(/swiftshader|llvmpipe|software|basic render/i.test(g))return 3;
+  if(/intel|mali-[gt]?[1-6]\d\b|adreno \(tm\) [3-5]\d\d|powervr/i.test(g))return 2;
+  return 1;
+}
+const still=()=>(R&&R.level>=3)||window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 let last=0,slow=0,frames=0;
 function loop(t){
   requestAnimationFrame(loop);const c=R.cur;if(!c||document.hidden||!c.el.isConnected||!c.el.offsetWidth)return;
   const box=c.el.getBoundingClientRect();if(box.bottom<0||box.top>innerHeight)return;
   const calm=still();if(calm&&!c.dirty)return;
+  if(R.level===2&&t-last<30)return;
   const raw=t-last,dt=Math.min(.05,raw/1000);last=t;
-  // Step quality down on slower devices so taps stay quick
-  if(!window.BEAM_HQ&&raw<400){frames++;slow+=raw;if(frames===45){if(slow/45>30&&R.level<3){R.level++;c.size(true);}frames=slow=0;}}
+  // Step quality down on slower devices so taps stay quick. A pause of over 2 s is a hidden tab, not slowness.
+  if(!window.BEAM_HQ&&!calm&&raw<2000){frames++;slow+=raw;if(slow>1600){if(slow/frames>(R.level===2?48:26)&&R.level<3){R.level++;c.size(true);}frames=slow=0;}}
   c.tick(t/1000,dt,calm);R.comp.render(dt);
 }
 
 // ---------- one board
 function mount(el,L,opt){
-  if(!init())return null;
+  if(!api.ready||!init())return null;
   opt=opt||{};const n=L.n,th=THEMES[(opt.theme||0)%6],{M}=R,scene=new T.Scene(),own=[];
   const keep=o=>{own.push(o);return o;};
   if(R.cur)R.cur.dispose();
   scene.background=new T.Color(0x060a14);scene.fog=new T.Fog(0x060a14,n*2.6+4,n*5+9);scene.environment=R.env;scene.environmentIntensity=.42;
   const X=i=>i%n-n/2+.5,Z=i=>((i/n)|0)-n/2+.5;
   const key=new T.SpotLight(th.key,n*n*5+60,0,.7,.9,1.7);key.position.set(-n*.75,n*1.25+2,-n*.55);key.target.position.set(0,0,0);
-  key.castShadow=true;key.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches?1024:2048);key.shadow.radius=5;key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.camera.near=1;key.shadow.camera.far=n*4+6;
+  key.castShadow=true;key.shadow.mapSize.setScalar(R.level>0?1024:2048);key.shadow.radius=5;key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.camera.near=1;key.shadow.camera.far=n*4+6;
   const moon=new T.DirectionalLight(0x7fa6ff,.55);moon.position.set(4,6,5);scene.add(key,key.target,moon);
   const pool=[];for(let i=0;i<6;i++){const l=new T.PointLight(0xffffff,0,3.4,1.8);scene.add(l);pool.push(l);}
 
@@ -237,8 +237,8 @@ function mount(el,L,opt){
     },
     size(force){
       const w=el.clientWidth,h=el.clientHeight;if(!w||!h||(!force&&w===c.w&&h===c.h))return;c.w=w;c.h=h;
-      const pr=Math.min(window.devicePixelRatio||1,[2,1.5,1,.8][R.level]);
-      R.gl.setPixelRatio(pr);R.gl.setSize(w,h);R.comp.setPixelRatio(pr);R.comp.setSize(w,h);R.bloom.enabled=R.level<3;fit();c.dirty=true;
+      const pr=Math.min(window.devicePixelRatio||1,DPR[R.level]);
+      R.gl.setPixelRatio(pr);R.gl.setSize(w,h);R.comp.setPixelRatio(pr);R.comp.setSize(w,h);R.bloom.enabled=R.level<2;fit();c.dirty=true;
     },
     // Screen box of a square, as fractions, for the tap targets
     box(i){const v=new T.Vector3();let a=9,b=9,d=-9,e=-9;for(const s of[-.5,.5])for(const q of[-.5,.5]){v.set(X(i)+s,0,Z(i)+q).project(R.camera);a=Math.min(a,v.x);d=Math.max(d,v.x);b=Math.min(b,v.y);e=Math.max(e,v.y);}
@@ -259,5 +259,5 @@ function mount(el,L,opt){
   const ro=new ResizeObserver(()=>c.size());ro.observe(el);c.size(true);
   return c;
 }
-window.Table3D={mount,THEMES,ok:()=>!!init()};
+const api=window.Table3D={mount,load,THEMES,ready:false};
 })();

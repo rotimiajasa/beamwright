@@ -58,7 +58,7 @@ input[type=text],input[type=number],select{background:var(--deep);border:2px sol
 <!-- ================= HOME ================= -->
 <style>
 .hero{position:relative;height:min(74vh,640px);min-height:460px;margin:-74px calc(50% - 50vw) 22px;display:flex;align-items:center}
-.hero .board{position:absolute;inset:0;width:auto;aspect-ratio:auto;border-radius:0;background:var(--deep)}
+.hero .board{background:url(img/hero.jpg) 70% center/cover!important;position:absolute;inset:0;width:auto;aspect-ratio:auto;border-radius:0;background:var(--deep)}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(6,9,18,.86),rgba(6,9,18,.35) 42%,transparent 62%),linear-gradient(0deg,var(--sea),transparent 26%),linear-gradient(180deg,rgba(6,9,18,.8),transparent 20%)}
 .hero .copy{position:relative;z-index:1;width:100%;max-width:1040px;margin:0 auto;padding:40px 16px 0}
 .hero h1{font-size:clamp(40px,5vw,62px);max-width:9.5em}
@@ -151,7 +151,8 @@ input[type=text],input[type=number],select{background:var(--deep);border:2px sol
 .hud{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0;font-variant-numeric:tabular-nums;color:var(--mute)} .hud b{color:var(--paper);font-size:20px;margin-left:4px}
 .boardwrap{width:min(100%,680px,calc(100vh - 190px));min-width:min(100%,340px);margin:0 auto}
 .board{position:relative;aspect-ratio:1;width:100%;background:var(--deep);border-radius:18px;padding:0}
-.board .gl{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;border-radius:inherit}
+.board .gl{animation:glin .7s ease-out;position:absolute;inset:0;width:100%!important;height:100%!important;display:block;border-radius:inherit}
+@keyframes glin{from{opacity:0}}
 #board,#wBoard{box-shadow:0 0 0 1px var(--line),0 24px 60px rgba(0,0,0,.6);overflow:hidden}
 .boardwrap .board.is3d{aspect-ratio:1/.88}
 .board.is3d .hit{inset:0;display:block}.board.is3d .hit button{position:absolute;touch-action:manipulation}
@@ -291,8 +292,8 @@ td:not(:first-child),th:not(:first-child){text-align:right}
 </main>
 </div>
 
-<script src="vendor/three-0.170.0.bundle.js"></script>
-<script src="game3d.js"></script>
+<script defer src="vendor/three-0.170.0.bundle.js"></script>
+<script defer src="game3d.js"></script>
 <script>
 //CORE-START
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
@@ -499,7 +500,8 @@ function mount(el,L,onPress,opt){
   svg.setAttribute('viewBox','0 0 '+L.n+' '+L.n);svg.setAttribute('aria-hidden','true');el.insertBefore(svg,el.firstChild);
   return {draw(mir,locked){const tr=trace(L.n,L.cells,mir);svg.innerHTML=svgFor(L,mir,locked||{},tr);label(mir,tr);return tr;}};
 }
-function mountDemo(){if(!window.Table3D||!Table3D.ok()){const e=$('demo');e.textContent='';e.style.background='url(img/journey.jpg) center/cover';return;}const d=generate(38,77),m={};d.sol.forEach(([i,t])=>m[i]=t);mount($('demo'),d,null,{cine:true,theme:0}).draw(m,{});}
+function mountDemo(){if(!window.Table3D||!Table3D.ready){$('demo').textContent='';return;}
+  const d=generate(38,77),m={};d.sol.forEach(([i,t])=>m[i]=t);mount($('demo'),d,null,{cine:true,theme:0}).draw(m,{});}
 
 // ---------- views
 const VIEWS=['home','journey','play','party','workshop'];
@@ -698,6 +700,13 @@ function boot(d){
     if(L)startLevel(L,d.label||'Puzzle',d.ctx,d.code,d.mir||{});
   }
 }
+// The page is usable at once. The 3D table takes over when it has loaded.
+function upgrade(){
+  if(view==='home')mountDemo();
+  else if(view==='play'&&G){G.board=mount($('board'),G.level,press,{theme:themeOf(G.ctx,G.code)});G.board.draw(G.mir,G.locked);}
+  else if(view==='workshop'){WB=mount($('wBoard'),W,wPress,{theme:0});WB.draw({});}
+}
+addEventListener('DOMContentLoaded',()=>setTimeout(()=>{if(window.Table3D)Table3D.load().then(ok=>{if(ok)upgrade();}).catch(e=>console.warn('3D table unavailable',e));},60));
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>(view==='play'&&G&&!G.done)?{code:G.code,ctx:G.ctx,label:G.label,mir:G.mir}:{});
 if(hot&&hot.ready)hot.ready(boot);else boot((hot&&hot.data)||{});
